@@ -1,0 +1,476 @@
+openapi: 3.0.3
+info:
+  title: Lucrum Financial Statements API
+  description: API for generating and managing IFRS-compliant financial statements
+  version: 1.0.0
+
+paths:
+  /api/financial-statements:
+    post:
+      summary: Generate financial statements from classified trial balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trial_balance_id:
+                  type: string
+                  format: uuid
+                cash_flow_method:
+                  type: string
+                  enum: [indirect, direct]
+                  default: indirect
+                  description: Method for cash flow statement generation
+                include_comparative:
+                  type: boolean
+                  default: false
+                  description: Include previous period comparative data
+              required:
+                - trial_balance_id
+      responses:
+        '201':
+          description: Financial statements generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialStatementSet'
+        '400':
+          description: Trial balance not ready for statement generation
+        '404':
+          description: Trial balance not found
+        '422':
+          description: Missing required disclosures
+
+  /api/financial-statements/{trial_balance_id}:
+    get:
+      summary: Get financial statements for a trial balance
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Financial statements retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialStatementSet'
+        '404':
+          description: Financial statements not found
+
+  /api/financial-statements/{trial_balance_id}/preview:
+    get:
+      summary: Get preview of financial statements before finalization
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Statement preview generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatementPreview'
+        '400':
+          description: Trial balance not ready for preview
+        '404':
+          description: Trial balance not found
+
+  /api/financial-statements/{trial_balance_id}/disclosures:
+    get:
+      summary: Get required disclosures for financial statements
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Disclosure requirements retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  required_disclosures:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DisclosureRequirement'
+                  completed_disclosures:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CompletedDisclosure'
+
+    post:
+      summary: Submit disclosure information
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                disclosures:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      disclosure_type:
+                        type: string
+                        enum: [depreciation_policy, tax_rates, contingent_liabilities, share_capital, accounting_policies]
+                      content:
+                        type: object
+                      user_input:
+                        type: string
+                    required:
+                      - disclosure_type
+                      - user_input
+              required:
+                - disclosures
+      responses:
+        '201':
+          description: Disclosures submitted successfully
+        '400':
+          description: Invalid disclosure data
+        '404':
+          description: Trial balance not found
+
+  /api/financial-statements/{trial_balance_id}/audit-trail:
+    get:
+      summary: Get audit trail for financial statement generation
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audit trail retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  audit_entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditTrailEntry'
+
+components:
+  schemas:
+    FinancialStatementSet:
+      type: object
+      properties:
+        trial_balance_id:
+          type: string
+          format: uuid
+        statements:
+          type: object
+          properties:
+            balance_sheet:
+              $ref: '#/components/schemas/BalanceSheet'
+            profit_loss:
+              $ref: '#/components/schemas/ProfitLossStatement'
+            cash_flow:
+              $ref: '#/components/schemas/CashFlowStatement'
+            equity_changes:
+              $ref: '#/components/schemas/EquityChangesStatement'
+            notes:
+              $ref: '#/components/schemas/NotesToStatements'
+        generated_at:
+          type: string
+          format: date-time
+        is_final:
+          type: boolean
+
+    BalanceSheet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        current_assets:
+          type: number
+          format: decimal
+        non_current_assets:
+          type: number
+          format: decimal
+        total_assets:
+          type: number
+          format: decimal
+        current_liabilities:
+          type: number
+          format: decimal
+        non_current_liabilities:
+          type: number
+          format: decimal
+        total_liabilities:
+          type: number
+          format: decimal
+        equity:
+          type: number
+          format: decimal
+        total_equity_liabilities:
+          type: number
+          format: decimal
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatementLineItem'
+
+    ProfitLossStatement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        revenue:
+          type: number
+          format: decimal
+        cost_of_sales:
+          type: number
+          format: decimal
+        gross_profit:
+          type: number
+          format: decimal
+        operating_expenses:
+          type: number
+          format: decimal
+        operating_profit:
+          type: number
+          format: decimal
+        finance_costs:
+          type: number
+          format: decimal
+        profit_before_tax:
+          type: number
+          format: decimal
+        tax_expense:
+          type: number
+          format: decimal
+        profit_after_tax:
+          type: number
+          format: decimal
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatementLineItem'
+
+    CashFlowStatement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        method:
+          type: string
+          enum: [indirect, direct]
+        operating_activities:
+          type: number
+          format: decimal
+        investing_activities:
+          type: number
+          format: decimal
+        financing_activities:
+          type: number
+          format: decimal
+        net_cash_flow:
+          type: number
+          format: decimal
+        opening_cash:
+          type: number
+          format: decimal
+        closing_cash:
+          type: number
+          format: decimal
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatementLineItem'
+
+    EquityChangesStatement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        opening_equity:
+          type: number
+          format: decimal
+        profit_for_period:
+          type: number
+          format: decimal
+        dividends_paid:
+          type: number
+          format: decimal
+        other_equity_changes:
+          type: number
+          format: decimal
+        closing_equity:
+          type: number
+          format: decimal
+        line_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatementLineItem'
+
+    NotesToStatements:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        accounting_policies:
+          type: string
+        depreciation_policy:
+          type: string
+        tax_information:
+          type: string
+        contingent_liabilities:
+          type: string
+        subsequent_events:
+          type: string
+        additional_notes:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              content:
+                type: string
+
+    StatementLineItem:
+      type: object
+      properties:
+        description:
+          type: string
+        amount:
+          type: number
+          format: decimal
+        source_accounts:
+          type: array
+          items:
+            type: string
+            format: uuid
+        ifrs_reference:
+          type: string
+
+    StatementPreview:
+      type: object
+      properties:
+        balance_sheet_preview:
+          type: object
+          properties:
+            total_assets:
+              type: number
+              format: decimal
+            total_liabilities:
+              type: number
+              format: decimal
+            total_equity:
+              type: number
+              format: decimal
+            is_balanced:
+              type: boolean
+        profit_loss_preview:
+          type: object
+          properties:
+            total_revenue:
+              type: number
+              format: decimal
+            total_expenses:
+              type: number
+              format: decimal
+            net_profit:
+              type: number
+              format: decimal
+        missing_disclosures:
+          type: array
+          items:
+            type: string
+        ready_for_generation:
+          type: boolean
+
+    DisclosureRequirement:
+      type: object
+      properties:
+        disclosure_type:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        is_required:
+          type: boolean
+        ifrs_reference:
+          type: string
+
+    CompletedDisclosure:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        disclosure_type:
+          type: string
+        user_input:
+          type: string
+        completed_at:
+          type: string
+          format: date-time
+
+    AuditTrailEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [account_classified, amount_calculated, statement_generated, disclosure_added]
+        source_data:
+          type: object
+        transformation:
+          type: string
+        result_data:
+          type: object
+        ai_confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        user_verified:
+          type: boolean
+        timestamp:
+          type: string
+          format: date-time
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

@@ -1,0 +1,299 @@
+openapi: 3.0.3
+info:
+  title: Lucrum Trial Balance API
+  description: API for trial balance upload, validation, and processing
+  version: 1.0.0
+  
+paths:
+  /api/trial-balance:
+    post:
+      summary: Upload and validate trial balance
+      description: Upload trial balance file (CSV/Excel) or submit manual entry data
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV or Excel file containing trial balance
+                company_name:
+                  type: string
+                  maxLength: 255
+                  description: Company name for the trial balance
+                period_start:
+                  type: string
+                  format: date
+                  description: Start date of accounting period
+                period_end:
+                  type: string
+                  format: date
+                  description: End date of accounting period
+              required:
+                - company_name
+                - period_start
+                - period_end
+          application/json:
+            schema:
+              type: object
+              properties:
+                company_name:
+                  type: string
+                  maxLength: 255
+                period_start:
+                  type: string
+                  format: date
+                period_end:
+                  type: string
+                  format: date
+                accounts:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AccountInput'
+              required:
+                - company_name
+                - period_start
+                - period_end
+                - accounts
+      responses:
+        '201':
+          description: Trial balance uploaded and validated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrialBalanceResponse'
+        '400':
+          description: Validation failed - accounting equation not balanced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+        '401':
+          description: Unauthorized - professional verification required
+        '413':
+          description: File too large
+        '422':
+          description: Invalid file format or data structure
+
+  /api/trial-balance/{trial_balance_id}:
+    get:
+      summary: Get trial balance details
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Trial balance details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrialBalanceResponse'
+        '404':
+          description: Trial balance not found
+
+    put:
+      summary: Update trial balance account classifications
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                account_classifications:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      account_id:
+                        type: string
+                        format: uuid
+                      classification:
+                        type: string
+                        enum: [Asset, Liability, Capital, Revenue, Expenditure]
+                      subcategory:
+                        type: string
+                      ifrs_mapping:
+                        type: string
+                    required:
+                      - account_id
+                      - classification
+                      - ifrs_mapping
+              required:
+                - account_classifications
+      responses:
+        '200':
+          description: Classifications updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrialBalanceResponse'
+        '400':
+          description: Invalid classification data
+        '404':
+          description: Trial balance not found
+
+  /api/trial-balance/{trial_balance_id}/validate:
+    post:
+      summary: Re-validate trial balance after modifications
+      parameters:
+        - name: trial_balance_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Validation successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [valid, invalid]
+                  total_debits:
+                    type: number
+                    format: decimal
+                  total_credits:
+                    type: number
+                    format: decimal
+                  validation_errors:
+                    type: array
+                    items:
+                      type: string
+        '404':
+          description: Trial balance not found
+
+components:
+  schemas:
+    AccountInput:
+      type: object
+      properties:
+        account_code:
+          type: string
+          maxLength: 50
+        account_name:
+          type: string
+          maxLength: 255
+        debit_amount:
+          type: number
+          format: decimal
+          minimum: 0
+        credit_amount:
+          type: number
+          format: decimal
+          minimum: 0
+      required:
+        - account_name
+
+    TrialBalanceResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_name:
+          type: string
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        total_debits:
+          type: number
+          format: decimal
+        total_credits:
+          type: number
+          format: decimal
+        status:
+          type: string
+          enum: [uploaded, validated, classified, processed, completed]
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountResponse'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AccountResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_code:
+          type: string
+        account_name:
+          type: string
+        debit_amount:
+          type: number
+          format: decimal
+        credit_amount:
+          type: number
+          format: decimal
+        classification:
+          type: string
+          enum: [Asset, Liability, Capital, Revenue, Expenditure]
+        subcategory:
+          type: string
+        ifrs_mapping:
+          type: string
+        is_mapped:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    ValidationError:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Trial balance validation failed"
+        details:
+          type: object
+          properties:
+            total_debits:
+              type: number
+              format: decimal
+            total_credits:
+              type: number
+              format: decimal
+            difference:
+              type: number
+              format: decimal
+            validation_errors:
+              type: array
+              items:
+                type: string
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

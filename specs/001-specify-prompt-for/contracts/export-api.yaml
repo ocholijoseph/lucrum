@@ -1,0 +1,301 @@
+openapi: 3.0.3
+info:
+  title: Lucrum Export API
+  description: API for exporting financial statements in multiple formats
+  version: 1.0.0
+
+paths:
+  /api/exports:
+    post:
+      summary: Generate export package for financial statements
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trial_balance_id:
+                  type: string
+                  format: uuid
+                formats:
+                  type: array
+                  items:
+                    type: string
+                    enum: [pdf, excel, word]
+                  default: [pdf, excel, word]
+                  description: Export formats to generate
+                include_audit_trail:
+                  type: boolean
+                  default: true
+                  description: Include audit trail in export package
+              required:
+                - trial_balance_id
+      responses:
+        '202':
+          description: Export generation started (async processing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '400':
+          description: Financial statements not ready for export
+        '404':
+          description: Trial balance not found
+
+  /api/exports/{job_id}:
+    get:
+      summary: Get export job status and results
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Export job status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJobStatus'
+        '404':
+          description: Export job not found
+
+  /api/exports/{job_id}/download/{format}:
+    get:
+      summary: Download generated financial statement file
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: format
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [pdf, excel, word]
+      responses:
+        '200':
+          description: File download
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: attachment; filename="financial-statements-2025.pdf"
+            Content-Length:
+              schema:
+                type: integer
+        '404':
+          description: File not found or not ready
+        '410':
+          description: File expired (if temporary download)
+
+  /api/exports/{job_id}/audit-trail:
+    get:
+      summary: Download audit trail report
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pdf, excel]
+            default: pdf
+      responses:
+        '200':
+          description: Audit trail report download
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+                example: attachment; filename="audit-trail-2025.pdf"
+        '404':
+          description: Audit trail not found
+
+  /api/exports/history:
+    get:
+      summary: Get user's export history
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Export history retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  exports:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExportHistoryItem'
+                  total_count:
+                    type: integer
+                  has_more:
+                    type: boolean
+
+components:
+  schemas:
+    ExportJob:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        trial_balance_id:
+          type: string
+          format: uuid
+        formats:
+          type: array
+          items:
+            type: string
+            enum: [pdf, excel, word]
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        created_at:
+          type: string
+          format: date-time
+        estimated_completion:
+          type: string
+          format: date-time
+          description: Estimated completion time
+
+    ExportJobStatus:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        trial_balance_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Completion percentage
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        error_message:
+          type: string
+          description: Error details if status is failed
+        generated_files:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeneratedFile'
+
+    GeneratedFile:
+      type: object
+      properties:
+        format:
+          type: string
+          enum: [pdf, excel, word]
+        filename:
+          type: string
+        file_size:
+          type: integer
+          description: File size in bytes
+        download_url:
+          type: string
+          format: uri
+          description: Secure download URL
+        generated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: Download link expiration (if applicable)
+
+    ExportHistoryItem:
+      type: object
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        company_name:
+          type: string
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        formats:
+          type: array
+          items:
+            type: string
+            enum: [pdf, excel, word]
+        status:
+          type: string
+          enum: [completed, failed]
+        created_at:
+          type: string
+          format: date-time
+        download_count:
+          type: integer
+          description: Total number of downloads across all formats
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+security:
+  - BearerAuth: []

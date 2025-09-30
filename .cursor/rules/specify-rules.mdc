@@ -1,0 +1,25 @@
+# lucrum Development Guidelines
+
+Auto-generated from all feature plans. Last updated: 2025-09-29
+
+## Active Technologies
+- Python 3.11+ (for AI/ML libraries and financial calculations) + FastAPI (web framework), pandas/numpy (data processing), scikit-learn (AI classification), SQLAlchemy (database ORM), pydantic (data validation) (001-specify-prompt-for)
+
+## Project Structure
+```
+backend/
+frontend/
+tests/
+```
+
+## Commands
+cd src; pytest; ruff check .
+
+## Code Style
+Python 3.11+ (for AI/ML libraries and financial calculations): Follow standard conventions
+
+## Recent Changes
+- 001-specify-prompt-for: Added Python 3.11+ (for AI/ML libraries and financial calculations) + FastAPI (web framework), pandas/numpy (data processing), scikit-learn (AI classification), SQLAlchemy (database ORM), pydantic (data validation)
+
+<!-- MANUAL ADDITIONS START -->
+<!-- MANUAL ADDITIONS END -->
